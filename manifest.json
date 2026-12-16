@@ -1,12 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Todoist Task Toolkit",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Copy selected Todoist tasks as a clean list, with an optional board-grouping helper. Unofficial; not affiliated with Todoist.",
   "minimum_chrome_version": "111",
   "author": "Kerollos Lowandy",
-  "permissions": ["clipboardWrite", "storage", "scripting"],
-  "optional_host_permissions": ["https://chatgpt.com/*"],
+  "permissions": ["clipboardWrite", "storage"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

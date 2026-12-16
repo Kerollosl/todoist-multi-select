@@ -3,7 +3,7 @@
   const SEL = self.TMS_SELECTORS;
   const names = ["Group 1", "Group 2", "Group 3"];
   let busy = false;
-  let enabled = false; // Groups + Work is opt-in; see the Options page.
+  let enabled = false; // Groups + Claude is opt-in; see the Options page.
   const sections = () => [...document.querySelectorAll(SEL.boardSection)];
   const title = el => el.querySelector(SEL.boardSectionTitle)?.textContent.trim();
   const notify = (message, ms = 6000) => (self.TMS_TOAST ? self.TMS_TOAST(message, ms) : console.warn('Todoist Task Toolkit:', message));
@@ -108,18 +108,28 @@
     try {
       const url = projectUrl();
       if (!url) throw new Error('Open an Inbox or project board first.');
+      // A tab left open across an extension reload loses chrome.runtime.
+      if (!chrome.runtime?.id) throw new Error('The extension was updated. Refresh this page, then try again.');
       const existing = await scanBoard(url);
       for (let index = 0; index < names.length; index++) {
         if (!existing.has(names[index])) await createGroup(names[index], names[index - 1], url);
       }
       checkContext(url);
       const confirmed = await scanBoard(url);
-      if (!names.every(name => confirmed.has(name))) throw new Error('Could not verify all three groups. ChatGPT Work was not started.');
-      const response = await chrome.runtime.sendMessage({ type: 'tms-open-work', projectUrl: url });
-      if (!response?.ok) throw new Error(response?.error || 'Could not open ChatGPT Work. Turn Groups + Work off and on in the extension options, then try again.');
-      button.textContent = 'Groups ready · Work opened';
+      if (!names.every(name => confirmed.has(name))) throw new Error('Could not verify all three groups. Claude was not opened.');
+      const ask = async type => {
+        const response = await chrome.runtime.sendMessage({ type, projectUrl: url });
+        if (!response?.ok) throw new Error(response?.error || 'Could not reach the extension. Reload this page and try again.');
+        return response;
+      };
+      const { prompt } = await ask('tms-claude-prompt');
+      // Copy before the new tab takes focus away from this page.
+      const copied = !!(await self.TMS_COPY?.(prompt));
+      await ask('tms-open-claude');
+      notify(copied ? 'Sorting prompt copied. Review it in Claude and press Send.' : 'Claude opened, but the prompt could not be copied.');
+      button.textContent = 'Groups ready · Claude opened';
     } catch (error) {
-      button.textContent = 'Groups + Work';
+      button.textContent = 'Groups + Claude';
       notify(/** @type {Error} */ (error).message);
     } finally {
       busy = false;
@@ -146,8 +156,8 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tms-group-btn';
-    button.textContent = 'Groups + Work';
-    button.title = 'Prepare Group 1, 2 and 3 sections, then hand the sorting prompt to ChatGPT Work';
+    button.textContent = 'Groups + Claude';
+    button.title = 'Prepare Group 1, 2 and 3 sections, then copy the sorting prompt and open it in Claude';
     button.disabled = busy;
     button.addEventListener('mousedown', event => event.stopPropagation());
     button.addEventListener('click', event => {

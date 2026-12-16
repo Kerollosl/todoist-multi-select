@@ -183,6 +183,8 @@
     }
   }
 
+  self.TMS_COPY = copyToClipboard;
+
   // --- Confirm modal: ask to mark copied tasks complete ---
   function askToComplete(count) {
     return new Promise((resolve) => {

@@ -6,7 +6,7 @@ VERSION=$(python3 -c 'import json;print(json.load(open("manifest.json"))["versio
 OUT="dist/todoist-task-toolkit-$VERSION.zip"
 mkdir -p dist
 rm -f "$OUT"
-zip -X -r "$OUT" manifest.json background.js content.js groups.js chatgpt-work.js selectors.js \
+zip -X -r "$OUT" manifest.json background.js content.js groups.js selectors.js \
   styles.css ui.css popup.html popup.js options.html options.js icons \
   -x '*.DS_Store'
 echo "Contents of $OUT:"
