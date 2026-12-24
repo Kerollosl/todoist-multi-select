@@ -104,7 +104,10 @@
     // Task ID from id attribute
     const taskId = el.id?.replace("task-", "") || "";
 
-    return { title, description, dueDate, subtasks, taskId, el };
+    // The same task can appear twice in one view; the selection ID tells them apart.
+    const key = el.getAttribute("data-selection-id") || el.id;
+
+    return { title, description, dueDate, subtasks, taskId, key, el };
   }
 
   // --- Mark a task complete by clicking its native checkbox ---
@@ -116,20 +119,117 @@
     return true;
   }
 
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Each task is clicked at most once, looked up by ID because Todoist may have
+  // unmounted or replaced the element since it was copied.
   async function completeTasks(tasks) {
+    const pending = new Set(tasks.map((t) => t.taskId).filter(Boolean));
     let done = 0;
-    for (const t of tasks) {
-      if (completeTask(t.el)) done++;
-      // small delay so Todoist processes each click
-      await new Promise((r) => setTimeout(r, 80));
-    }
+    const completeRendered = async () => {
+      let acted = true;
+      // Completed cards leave the list and pull later ones into view, so look again.
+      while (acted) {
+        acted = false;
+        for (const id of [...pending]) {
+          const el = document.getElementById(`task-${id}`);
+          if (!el) continue;
+          pending.delete(id);
+          if (completeTask(el)) { done++; acted = true; }
+          await sleep(80); // let Todoist process each click
+        }
+        if (acted) await sleep(200);
+      }
+      return pending.size === 0;
+    };
+    if (!(await completeRendered())) await walkTasks(completeRendered);
     return done;
   }
 
+  // --- Todoist only renders the cards near the viewport. Scroll through every
+  // column, calling visit(column) at each stop until it returns true, then restore. ---
+  function scrollParent(el, axis) {
+    for (let p = el; p && p !== document.body; p = p.parentElement) {
+      const overflow = getComputedStyle(p)[axis === "x" ? "overflowX" : "overflowY"];
+      const extra = axis === "x" ? p.scrollWidth - p.clientWidth : p.scrollHeight - p.clientHeight;
+      if (extra > 1 && /auto|scroll/.test(overflow)) return p;
+    }
+    return null;
+  }
+
+  async function walkTasks(visit) {
+    const url = location.href;
+    const active = (el) => el.isConnected && location.href === url;
+
+    async function walkDown(list, root = list) {
+      const scroll = scrollParent(list, "y");
+      if (!scroll) return visit(root);
+      const original = scroll.scrollTop;
+      try {
+        scroll.scrollTop = 0;
+        for (let page = 0; page < 300 && active(scroll); page++) {
+          await sleep(120);
+          if (await visit(root)) return true;
+          if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) return false;
+          scroll.scrollTop += Math.max(100, scroll.clientHeight * 0.8);
+        }
+        return false;
+      } finally {
+        if (active(scroll)) scroll.scrollTop = original;
+      }
+    }
+
+    const lists = () => [...document.querySelectorAll(SEL.taskList)];
+    const first = lists()[0];
+    if (!first) {
+      const row = document.querySelector(SEL.selectionIdTask);
+      if (row) await walkDown(row, document);
+      return;
+    }
+    const board = scrollParent(first.parentElement, "x");
+    const original = board?.scrollLeft || 0;
+    const seen = new Set();
+    try {
+      if (board) board.scrollLeft = 0;
+      for (let page = 0; page < 100; page++) {
+        await sleep(120);
+        for (const list of lists()) {
+          const id = list.getAttribute("aria-labelledby") || list;
+          if (seen.has(id) || !list.isConnected) continue;
+          seen.add(id);
+          if (await walkDown(list)) return;
+        }
+        if (!board || !active(board) || board.scrollLeft + board.clientWidth >= board.scrollWidth - 2) return;
+        board.scrollLeft += Math.max(100, board.clientWidth / 2);
+      }
+    } finally {
+      if (board && active(board)) board.scrollLeft = original;
+    }
+  }
+
+  // Todoist's own "N selected" count, which includes cards that are not rendered.
+  function nativeSelectedCount() {
+    const match = /\d+/.exec(document.querySelector(SEL.selectionToolbar)?.textContent || "");
+    return match ? Number(match[0]) : 0;
+  }
+
+  // Every selected task in board order, scrolling only when some are not rendered.
+  async function collectSelectedTasks(expected) {
+    const rendered = scanSelectedTasks();
+    if (rendered.length >= expected) return rendered;
+    const found = new Map();
+    // One column at a time, so the copied list keeps the board's order.
+    await walkTasks((root) => {
+      for (const t of scanSelectedTasks(root)) if (!found.has(t.key)) found.set(t.key, t);
+      return found.size >= expected;
+    });
+    return found.size >= rendered.length ? [...found.values()] : rendered;
+  }
+
   // --- Scan DOM for currently selected tasks ---
-  function scanSelectedTasks() {
+  function scanSelectedTasks(root = document) {
     // board_task elements with aria-selected="true"
-    const selected = document.querySelectorAll(SEL.selectedTask);
+    const selected = root.querySelectorAll(SEL.selectedTask);
 
     const results = [];
     for (const el of selected) {
@@ -138,7 +238,7 @@
 
     // Fallback: also check for data-selection-id presence with selected state
     if (results.length === 0) {
-      const withSelectionId = document.querySelectorAll(SEL.selectionIdTask);
+      const withSelectionId = root.querySelectorAll(SEL.selectionIdTask);
       for (const el of withSelectionId) {
         if (el.getAttribute("aria-selected") === "true") {
           results.push(extractFromElement(el));
@@ -186,7 +286,7 @@
   self.TMS_COPY = copyToClipboard;
 
   // --- Confirm modal: ask to mark copied tasks complete ---
-  function askToComplete(count) {
+  function askToComplete(count, expected = count) {
     return new Promise((resolve) => {
       const mk = (tag, cls, text) => {
         const el = document.createElement(tag);
@@ -201,7 +301,7 @@
       const plural = count > 1 ? "s" : "";
       modal.setAttribute("aria-labelledby", "tms-modal-title");
       modal.setAttribute("aria-describedby", "tms-modal-body");
-      const title = mk("div", "tms-modal-title", `Copied ${count} task${plural}`);
+      const title = mk("div", "tms-modal-title", count < expected ? `Copied ${count} of ${expected} tasks` : `Copied ${count} task${plural}`);
       title.id = "tms-modal-title";
       const body = mk("div", "tms-modal-body", `Mark ${count > 1 ? "them" : "it"} complete now?`);
       body.id = "tms-modal-body";
@@ -259,12 +359,31 @@
   copyBtn.type = "button";
   copyBtn.textContent = "Selected tasks";
   copyBtn.setAttribute("aria-label", "Copy selected tasks");
+  // Todoist's own opt-out: clicking this button must not clear the selection
+  // while off-screen tasks are still being collected.
+  copyBtn.setAttribute("data-selection-clear-disabled", "");
   document.body.appendChild(copyBtn);
 
+  let copying = false;
   async function copySelection() {
-    if (!copyEnabled) return;
-    // Use cached tasks (captured while still selected)
-    const tasks = cachedTasks.length > 0 ? cachedTasks : scanSelectedTasks();
+    if (!copyEnabled || copying) return;
+    copying = true;
+    try {
+      await runCopy();
+    } finally {
+      copying = false;
+      schedule();
+    }
+  }
+
+  async function runCopy() {
+    const expected = nativeSelectedCount();
+    if (expected > document.querySelectorAll(SEL.selectedTask).length) {
+      showToast(`Collecting ${expected} tasks…`, 60000);
+    }
+    let tasks = await collectSelectedTasks(expected);
+    // Fall back to the tasks captured while they were still selected.
+    if (tasks.length === 0) tasks = cachedTasks;
 
     if (tasks.length === 0) {
       showToast("No tasks found. Select some tasks first.");
@@ -276,13 +395,19 @@
       showToast("Could not copy. Your browser blocked clipboard access.", 4000);
       return;
     }
-    showToast(`Copied ${tasks.length} task${tasks.length === 1 ? "" : "s"}`);
+    const missing = expected - tasks.length;
+    if (missing > 0) showToast(`Copied ${tasks.length} of ${expected} tasks. ${missing} could not be read.`, 6000);
+    else showToast(`Copied ${tasks.length} task${tasks.length === 1 ? "" : "s"}`);
     const snapshot = tasks.slice();
     cachedTasks = [];
-    const confirmed = await askToComplete(snapshot.length);
+    // Clear first, so completing one task can never act on the whole selection.
+    document.querySelector(SEL.clearSelectionButton)?.click();
+    const confirmed = await askToComplete(snapshot.length, Math.max(expected, snapshot.length));
     if (confirmed) {
       const done = await completeTasks(snapshot);
-      showToast(`Completed ${done} task${done === 1 ? "" : "s"}`);
+      showToast(done < snapshot.length
+        ? `Completed ${done} of ${snapshot.length} tasks. Check the rest in Todoist.`
+        : `Completed ${done} task${done === 1 ? "" : "s"}`, done < snapshot.length ? 6000 : 2500);
     }
   }
 
@@ -304,6 +429,7 @@
 
   // --- Watch for selection bar & cache selected tasks ---
   let lastSelectedCount = 0;
+  let lastLabelCount = 0;
 
   // Add a Priority button beside Todoist's native Labels button (Labels stays visible).
   // It opens Todoist's own bulk-action menu.
@@ -360,6 +486,7 @@
       return;
     }
     updateSelectionToolbar();
+    if (copying) return; // scrolling through columns changes what is rendered
     const selectedCount = document.querySelectorAll(SEL.selectedTask).length;
 
     // Also check for the native "N selected" action bar (Todoist renders it
@@ -377,10 +504,14 @@
         const found = scanSelectedTasks();
         if (found.length > 0) {
           cachedTasks = found;
-          copyBtn.textContent = `${found.length} task${found.length > 1 ? "s" : ""} selected`;
-          copyBtn.setAttribute("aria-label", `Copy ${found.length} selected task${found.length > 1 ? "s" : ""}`);
         }
         lastSelectedCount = selectedCount;
+      }
+      const total = Math.max(nativeSelectedCount(), selectedCount);
+      if (total > 0 && total !== lastLabelCount) {
+        lastLabelCount = total;
+        copyBtn.textContent = `${total} task${total > 1 ? "s" : ""} selected`;
+        copyBtn.setAttribute("aria-label", `Copy ${total} selected task${total > 1 ? "s" : ""}`);
       }
       copyBtn.classList.add("visible");
     } else {
@@ -425,8 +556,7 @@
   // --- Keyboard shortcut: Cmd/Ctrl + Shift + C (e.code works on every layout) ---
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyC" && copyEnabled) {
-      const tasks = cachedTasks.length > 0 ? cachedTasks : scanSelectedTasks();
-      if (tasks.length > 0) {
+      if (nativeSelectedCount() > 0 || cachedTasks.length > 0 || scanSelectedTasks().length > 0) {
         e.preventDefault();
         copySelection();
       }
