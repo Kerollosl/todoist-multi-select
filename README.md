@@ -4,11 +4,11 @@ Chrome extension for copying selected Todoist tasks, plus an optional (off by de
 
 ## Install or update
 
-Load this folder as an unpacked extension in `chrome://extensions`. After updating, click **Reload** on **Todoist Task Toolkit**, then refresh your Todoist tabs. The version is shown in the toolbar popup. Run `./package.sh` to build the store zip.
+Load this folder as an unpacked extension in `chrome://extensions`. After updating, click **Reload** on **Todoist Task Toolkit**, then refresh your Todoist tabs. The version is shown under **Settings and help** in the toolbar popup. Run `./package.sh` to build the store zip.
 
-## Groups + Claude
+## Sort with Claude
 
-Off by default. Turn it on under the extension options (toolbar icon, then Open options). In an Inbox or project **board view**, click **Groups + Claude** in the sidebar below the main navigation links. Open the sidebar if it is collapsed.
+Off by default. Turn it on in the toolbar popup. In an Inbox or project **board view**, click **Sort with Claude** in the sidebar below the main navigation links. Open the sidebar if it is collapsed.
 
 The extension creates missing **Group 1**, **Group 2**, and **Group 3** sections, verifies them, copies the sorting prompt to your clipboard, and opens a new claude.ai chat with the prompt filled in. Review it and press **Send**. If the chat opens empty, paste the prompt. Enable the Todoist connector in Claude so it can make the changes.
 
@@ -18,6 +18,6 @@ Existing groups and tasks are reused. Missing groups are inserted after the prec
 
 ## Copy selected tasks
 
-Select Todoist tasks, then use the floating **Copy** button or **Cmd/Ctrl + Shift + C**. The button sits above the native selection toolbar, including in narrow windows. Copying offers the existing choice to keep the tasks or mark them complete.
+Select Todoist tasks, then click **Copy N tasks** or press **Cmd/Ctrl + Shift + C**. The button sits centered above the native selection toolbar, including in narrow windows. After copying, a small card offers **Keep** or **Mark complete**. It does not block the page, and ignoring it keeps the tasks.
 
-The selection toolbar replaces **Labels** with **Priority**, which opens Todoist's native bulk priority picker. Other actions remain in **More actions**.
+The selection toolbar gains a **Priority** button next to **Labels**, which opens Todoist's native bulk priority picker. Other actions remain in **More actions**.

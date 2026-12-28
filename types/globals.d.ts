@@ -3,5 +3,6 @@
 interface Window {
   TMS_SELECTORS: Readonly<Record<string, any>>;
   TMS_TOAST?: (message: string, ms?: number) => void;
+  TMS_ICON?: (path: string) => SVGSVGElement;
   TMS_COPY?: (text: string) => Promise<boolean>;
 }

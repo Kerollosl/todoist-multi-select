@@ -7,7 +7,7 @@ OUT="dist/todoist-task-toolkit-$VERSION.zip"
 mkdir -p dist
 rm -f "$OUT"
 zip -X -r "$OUT" manifest.json background.js content.js groups.js selectors.js \
-  styles.css ui.css popup.html popup.js options.html options.js icons \
+  styles.css ui.css popup.html options.html ui.js icons \
   -x '*.DS_Store'
 echo "Contents of $OUT:"
 unzip -l "$OUT"

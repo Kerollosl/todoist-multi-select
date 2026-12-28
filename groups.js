@@ -3,7 +3,7 @@
   const SEL = self.TMS_SELECTORS;
   const names = ["Group 1", "Group 2", "Group 3"];
   let busy = false;
-  let enabled = false; // Groups + Claude is opt-in; see the Options page.
+  let enabled = false; // Sort with Claude is opt-in; see the popup or Settings.
   const sections = () => [...document.querySelectorAll(SEL.boardSection)];
   const title = el => el.querySelector(SEL.boardSectionTitle)?.textContent.trim();
   const notify = (message, ms = 6000) => (self.TMS_TOAST ? self.TMS_TOAST(message, ms) : console.warn('Todoist Task Toolkit:', message));
@@ -100,11 +100,15 @@
     await waitFor(() => sections().find(el => groupName(title(el)) === name));
     await waitFor(() => !document.querySelector(SEL.sectionForm));
   }
+  const LABEL = 'Sort with Claude';
+  let resetTimer = 0;
   async function run(button) {
     if (busy) return;
     busy = true;
+    clearTimeout(resetTimer);
+    const label = /** @type {HTMLElement} */ (button.querySelector('span'));
     button.disabled = true;
-    button.textContent = 'Preparing groups…';
+    label.textContent = 'Preparing groups…';
     try {
       const url = projectUrl();
       if (!url) throw new Error('Open an Inbox or project board first.');
@@ -126,10 +130,11 @@
       // Copy before the new tab takes focus away from this page.
       const copied = !!(await self.TMS_COPY?.(prompt));
       await ask('tms-open-claude');
-      notify(copied ? 'Sorting prompt copied. Review it in Claude and press Send.' : 'Claude opened, but the prompt could not be copied.');
-      button.textContent = 'Groups ready · Claude opened';
+      notify(copied ? 'Prompt opened in Claude and copied. Review it, then press Send.' : 'Claude opened, but the prompt could not be copied.');
+      label.textContent = 'Opened in Claude';
+      resetTimer = setTimeout(() => { label.textContent = LABEL; }, 6000);
     } catch (error) {
-      button.textContent = 'Groups + Claude';
+      label.textContent = LABEL;
       notify(/** @type {Error} */ (error).message);
     } finally {
       busy = false;
@@ -156,7 +161,10 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tms-group-btn';
-    button.textContent = 'Groups + Claude';
+    const label = document.createElement('span');
+    label.textContent = LABEL;
+    if (self.TMS_ICON) button.append(self.TMS_ICON('M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v5h-4z'));
+    button.append(label);
     button.title = 'Prepare Group 1, 2 and 3 sections, then copy the sorting prompt and open it in Claude';
     button.disabled = busy;
     button.addEventListener('mousedown', event => event.stopPropagation());

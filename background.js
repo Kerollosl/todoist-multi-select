@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!['https://app.todoist.com', 'https://todoist.com'].includes(/** @type {string} */ (origin))) return;
   (async () => {
     const { groupsEnabled } = await chrome.storage.sync.get({ groupsEnabled: false });
-    if (groupsEnabled !== true) throw new Error('Groups + Claude is turned off in the extension options.');
+    if (groupsEnabled !== true) throw new Error('Sort with Claude is turned off in the extension settings.');
     const project = new URL(message.projectUrl);
     if (project.origin !== origin || !/^\/app\/(inbox|project\/[^/]+)\/?$/.test(project.pathname)) throw new Error('Invalid Todoist project.');
     const prompt = buildPrompt(project.origin + project.pathname);
