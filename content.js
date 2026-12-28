@@ -20,22 +20,87 @@
   // --- Cached selection (captured BEFORE click can deselect) ---
   let cachedTasks = [];
 
-  // --- Toast ---
-  const toast = document.createElement("div");
-  toast.className = "tms-toast";
-  toast.setAttribute("role", "status");
-  toast.setAttribute("aria-live", "polite");
-  document.body.appendChild(toast);
-
-  let toastTimer;
-  function showToast(msg, ms = 2500) {
-    clearTimeout(toastTimer);
-    toast.textContent = msg;
-    toast.classList.add("visible");
-    toastTimer = setTimeout(() => toast.classList.remove("visible"), ms);
+  // --- Dock: the one place this extension shows anything, just above Todoist's
+  // selection toolbar. It holds the Copy button and, above it, a message card. ---
+  const mk = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  function icon(d) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", class: "tms-icon", "aria-hidden": "true" })) svg.setAttribute(k, v);
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+    return svg;
   }
-  // Shared with groups.js (same content-script world) so errors use the toast, not alert().
+  const ICONS = {
+    copy: "M9 9h10v11H9zM5 15V4h10",
+    done: "M5 12.5l4.5 4.5L19 7.5",
+    info: "M12 11v6M12 7v.5",
+  };
+  const isMac = /mac/i.test(navigator.platform);
+
+  const dock = mk("div", "tms-dock");
+  // Todoist's own opt-out: clicking the dock must not clear the selection
+  // while off-screen tasks are still being collected.
+  dock.setAttribute("data-selection-clear-disabled", "");
+  for (const type of ["mousedown", "click"]) dock.addEventListener(type, (e) => e.stopPropagation());
+  const card = mk("div", "tms-card");
+  card.hidden = true;
+  const cardIcon = mk("span", "tms-card-icon");
+  const cardText = mk("div", "tms-card-text");
+  cardText.setAttribute("role", "status");
+  const cardActions = mk("div", "tms-card-actions");
+  card.append(cardIcon, cardText, cardActions);
+  dock.appendChild(card);
+  document.body.appendChild(dock);
+
+  // The open "Mark complete?" offer, or null while the card is a plain message.
+  /** @type {{ url: string, returnFocus: HTMLElement | null, cleared: boolean } | null} */
+  let offer = null;
+  let cardTimer;
+  function hideCard() {
+    clearTimeout(cardTimer);
+    const back = card.contains(document.activeElement) ? offer?.returnFocus : null;
+    offer = null;
+    card.hidden = true;
+    if (back?.isConnected) back.focus();
+  }
+  function hideCardAfter(ms) {
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(() => {
+      // Never take the card away while someone is on it.
+      if (offer && card.matches(":hover, :focus-within")) hideCardAfter(2000);
+      else hideCard();
+    }, ms);
+  }
+  function showCard(title, detail, kind, ms) {
+    hideCard();
+    cardIcon.replaceChildren(icon(ICONS[kind]));
+    card.dataset.kind = kind;
+    card.hidden = false;
+    cardText.replaceChildren(mk("strong", "", title));
+    if (detail) cardText.append(mk("span", "", detail));
+    cardActions.replaceChildren();
+    hideCardAfter(ms);
+  }
+  const showToast = (msg, ms = 2500, kind = "info") => showCard(msg, "", kind, ms);
+  // Shared with groups.js (same content-script world) so errors use the card, not alert().
   self.TMS_TOAST = showToast;
+  self.TMS_ICON = icon;
+
+  // Sit centered above Todoist's toolbar. Once it closes, keep the last position.
+  function placeDock() {
+    const bar = document.querySelector(SEL.selectionToolbar)?.getBoundingClientRect();
+    if (!bar || !bar.width || bar.top < innerHeight / 2) return;
+    const center = Math.min(Math.max(bar.left + bar.width / 2, 220), innerWidth - 220);
+    dock.style.setProperty("--tms-bottom", `${Math.round(innerHeight - bar.top + 10)}px`);
+    dock.style.setProperty("--tms-left", `${Math.round(center)}px`);
+  }
 
   // --- Theme: follow Todoist's own background, not just the OS setting ---
   function updateTheme() {
@@ -115,6 +180,8 @@
     if (!el || !document.body.contains(el)) return false;
     const checkbox = firstMatch(el, SEL.taskCheckbox);
     if (!checkbox) return false;
+    // Already completed by hand since it was copied: a click would reopen it.
+    if (checkbox.getAttribute("aria-checked") === "true" || /incomplete/i.test(checkbox.getAttribute("aria-label") || "")) return true;
     checkbox.click();
     return true;
   }
@@ -214,13 +281,14 @@
   }
 
   // Every selected task in board order, scrolling only when some are not rendered.
-  async function collectSelectedTasks(expected) {
+  async function collectSelectedTasks(expected, onProgress) {
     const rendered = scanSelectedTasks();
     if (rendered.length >= expected) return rendered;
     const found = new Map();
     // One column at a time, so the copied list keeps the board's order.
     await walkTasks((root) => {
       for (const t of scanSelectedTasks(root)) if (!found.has(t.key)) found.set(t.key, t);
+      onProgress(found.size);
       return found.size >= expected;
     });
     return found.size >= rendered.length ? [...found.values()] : rendered;
@@ -285,103 +353,83 @@
 
   self.TMS_COPY = copyToClipboard;
 
-  // --- Confirm modal: ask to mark copied tasks complete ---
-  function askToComplete(count, expected = count) {
-    return new Promise((resolve) => {
-      const mk = (tag, cls, text) => {
-        const el = document.createElement(tag);
-        if (cls) el.className = cls;
-        if (text != null) el.textContent = text;
-        return el;
-      };
-      const backdrop = mk("div", "tms-modal-backdrop");
-      const modal = mk("div", "tms-modal");
-      modal.setAttribute("role", "dialog");
-      modal.setAttribute("aria-modal", "true");
-      const plural = count > 1 ? "s" : "";
-      modal.setAttribute("aria-labelledby", "tms-modal-title");
-      modal.setAttribute("aria-describedby", "tms-modal-body");
-      const title = mk("div", "tms-modal-title", count < expected ? `Copied ${count} of ${expected} tasks` : `Copied ${count} task${plural}`);
-      title.id = "tms-modal-title";
-      const body = mk("div", "tms-modal-body", `Mark ${count > 1 ? "them" : "it"} complete now?`);
-      body.id = "tms-modal-body";
-      modal.appendChild(title);
-      modal.appendChild(body);
-      const actions = mk("div", "tms-modal-actions");
-      const cancelBtn = mk("button", "tms-btn tms-btn-ghost", "Keep");
-      const confirmBtn = mk("button", "tms-btn tms-btn-primary", "Mark complete");
-      cancelBtn.type = confirmBtn.type = "button";
-      actions.appendChild(cancelBtn);
-      actions.appendChild(confirmBtn);
-      modal.appendChild(actions);
-      backdrop.appendChild(modal);
-
-      const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement);
-      const close = (result) => {
-        backdrop.remove();
-        document.removeEventListener("keydown", onKey, true);
-        if (previousFocus && previousFocus.isConnected) previousFocus.focus();
-        resolve(result);
-      };
-      // Enter and Space activate whichever button has focus (Keep by default);
-      // only Escape and Tab are handled here.
-      const onKey = (e) => {
-        if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(false); return; }
-        if (e.key === "Tab") {
-          e.stopPropagation();
-          e.preventDefault();
-          const order = [cancelBtn, confirmBtn];
-          const at = order.indexOf(document.activeElement);
-          const next = e.shiftKey ? (at <= 0 ? 1 : at - 1) : (at === 1 ? 0 : 1);
-          order[next].focus();
-          return;
-        }
-        if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-      };
-      const stop = (e) => { e.stopPropagation(); };
-      cancelBtn.addEventListener("click", (e) => { stop(e); close(false); });
-      confirmBtn.addEventListener("click", (e) => { stop(e); close(true); });
-      backdrop.addEventListener("mousedown", (e) => {
-        stop(e);
-        if (e.target === backdrop) close(false);
-      });
-      // Keep Todoist from seeing clicks inside the dialog (bubble phase, so the buttons still get them).
-      backdrop.addEventListener("click", stop);
-      document.addEventListener("keydown", onKey, true);
-      document.body.appendChild(backdrop);
-      cancelBtn.focus();
-    });
+  // --- After copying: offer to mark the copied tasks complete. This does not block
+  // the page, and ignoring it keeps the tasks. ---
+  function offerToComplete(tasks, expected, viaKeyboard) {
+    const count = tasks.length;
+    const missing = expected - count;
+    const them = count > 1 ? "them" : "it";
+    const returnFocus = /** @type {HTMLElement | null} */ (document.activeElement);
+    if (missing > 0) showCard(`Copied ${count} of ${expected} tasks`, `${missing} could not be read. Mark the copied ${count > 1 ? "ones" : "one"} complete?`, "info", 15000);
+    else showCard(`Copied ${count} task${count === 1 ? "" : "s"}`, `Mark ${them} complete too?`, "done", 12000);
+    offer = { url: location.href, returnFocus, cleared: false };
+    const keep = mk("button", "tms-btn", "Keep");
+    const complete = mk("button", "tms-btn tms-btn-primary", "Mark complete");
+    keep.type = complete.type = "button";
+    keep.addEventListener("click", hideCard);
+    complete.addEventListener("click", () => markComplete(tasks));
+    cardActions.replaceChildren(keep, complete);
+    // Mouse users keep their focus in Todoist; keyboard users land on the safe choice.
+    if (viaKeyboard) keep.focus();
   }
 
-  // --- Copy button ---
-  const copyBtn = document.createElement("button");
-  copyBtn.className = "tms-copy-fab";
-  copyBtn.type = "button";
-  copyBtn.textContent = "Selected tasks";
-  copyBtn.setAttribute("aria-label", "Copy selected tasks");
-  // Todoist's own opt-out: clicking this button must not clear the selection
-  // while off-screen tasks are still being collected.
-  copyBtn.setAttribute("data-selection-clear-disabled", "");
-  document.body.appendChild(copyBtn);
-
-  let copying = false;
-  async function copySelection() {
-    if (!copyEnabled || copying) return;
+  async function markComplete(tasks) {
+    if (copying) return;
     copying = true;
     try {
-      await runCopy();
+      // Clear first, so completing one task can never act on a whole selection.
+      document.querySelector(SEL.clearSelectionButton)?.click();
+      showToast(`Completing ${tasks.length} task${tasks.length === 1 ? "" : "s"}…`, 60000);
+      const done = await completeTasks(tasks);
+      if (done < tasks.length) showCard(`Completed ${done} of ${tasks.length} tasks`, "Check the rest in Todoist.", "info", 6000);
+      else showToast(`Completed ${done} task${done === 1 ? "" : "s"}`, 2500, "done");
     } finally {
       copying = false;
       schedule();
     }
   }
 
-  async function runCopy() {
+  // Keep Todoist's own shortcuts from firing while the card has focus. Enter and
+  // Space still activate the focused button.
+  document.addEventListener("keydown", (e) => {
+    if (!offer || !card.contains(document.activeElement)) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hideCard(); }
+    else if (["Enter", " ", "Tab"].includes(e.key)) e.stopPropagation();
+  }, true);
+
+  // --- Copy button ---
+  const copyBtn = mk("button", "tms-copy");
+  copyBtn.type = "button";
+  copyBtn.hidden = true;
+  copyBtn.setAttribute("aria-keyshortcuts", isMac ? "Meta+Shift+C" : "Control+Shift+C");
+  const copyLabel = mk("span", "", "Copy tasks");
+  const copyKeys = mk("kbd", "tms-keys", isMac ? "⌘⇧C" : "Ctrl+Shift+C");
+  copyKeys.setAttribute("aria-hidden", "true");
+  copyBtn.append(icon(ICONS.copy), copyLabel, copyKeys);
+  dock.appendChild(copyBtn);
+
+  let copying = false;
+  async function copySelection(viaKeyboard) {
+    if (!copyEnabled || copying) return;
+    copying = true;
+    try {
+      await runCopy(viaKeyboard);
+    } finally {
+      copying = false;
+      copyBtn.classList.remove("busy");
+      lastLabelCount = 0;
+      schedule();
+    }
+  }
+
+  async function runCopy(viaKeyboard) {
+    hideCard();
     const expected = nativeSelectedCount();
     if (expected > document.querySelectorAll(SEL.selectedTask).length) {
-      showToast(`Collecting ${expected} tasks…`, 60000);
+      copyBtn.classList.add("busy");
+      copyLabel.textContent = `Reading ${expected} tasks…`;
     }
-    let tasks = await collectSelectedTasks(expected);
+    let tasks = await collectSelectedTasks(expected, (n) => { copyLabel.textContent = `Reading ${n} of ${expected}…`; });
     // Fall back to the tasks captured while they were still selected.
     if (tasks.length === 0) tasks = cachedTasks;
 
@@ -392,23 +440,13 @@
 
     const text = buildCopyText(tasks);
     if (!(await copyToClipboard(text))) {
-      showToast("Could not copy. Your browser blocked clipboard access.", 4000);
+      showCard("Could not copy", "Your browser blocked clipboard access.", "info", 4000);
       return;
     }
-    const missing = expected - tasks.length;
-    if (missing > 0) showToast(`Copied ${tasks.length} of ${expected} tasks. ${missing} could not be read.`, 6000);
-    else showToast(`Copied ${tasks.length} task${tasks.length === 1 ? "" : "s"}`);
     const snapshot = tasks.slice();
     cachedTasks = [];
-    // Clear first, so completing one task can never act on the whole selection.
     document.querySelector(SEL.clearSelectionButton)?.click();
-    const confirmed = await askToComplete(snapshot.length, Math.max(expected, snapshot.length));
-    if (confirmed) {
-      const done = await completeTasks(snapshot);
-      showToast(done < snapshot.length
-        ? `Completed ${done} of ${snapshot.length} tasks. Check the rest in Todoist.`
-        : `Completed ${done} task${done === 1 ? "" : "s"}`, done < snapshot.length ? 6000 : 2500);
-    }
+    offerToComplete(snapshot, Math.max(expected, snapshot.length), viaKeyboard);
   }
 
   // Mouse: use mousedown, which fires BEFORE Todoist's click handler deselects.
@@ -416,7 +454,7 @@
     e.stopPropagation();
     e.preventDefault();
     e.stopImmediatePropagation();
-    copySelection();
+    if (e.button === 0) copySelection(false);
   });
 
   // Keyboard activation (Enter/Space) arrives as a click with detail 0.
@@ -424,7 +462,7 @@
     e.stopPropagation();
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.detail === 0) copySelection();
+    if (e.detail === 0) copySelection(true);
   }, true);
 
   // --- Watch for selection bar & cache selected tasks ---
@@ -481,8 +519,9 @@
 
   function checkForSelectionBar() {
     updateTheme();
+    if (offer && offer.url !== location.href) hideCard(); // the copied tasks are on another page
     if (!copyEnabled) {
-      copyBtn.classList.remove("visible");
+      copyBtn.hidden = true;
       return;
     }
     updateSelectionToolbar();
@@ -498,7 +537,12 @@
 
     const hasSelection = selectedCount > 0 || nativeBarVisible;
 
+    // A new selection replaces the offer about the previous one.
+    if (offer && !hasSelection) offer.cleared = true;
+    if (offer?.cleared && hasSelection) hideCard();
+
     if (hasSelection) {
+      placeDock();
       // Only re-scan if count changed to avoid redundant DOM walks
       if (selectedCount !== lastSelectedCount) {
         const found = scanSelectedTasks();
@@ -510,14 +554,13 @@
       const total = Math.max(nativeSelectedCount(), selectedCount);
       if (total > 0 && total !== lastLabelCount) {
         lastLabelCount = total;
-        copyBtn.textContent = `${total} task${total > 1 ? "s" : ""} selected`;
-        copyBtn.setAttribute("aria-label", `Copy ${total} selected task${total > 1 ? "s" : ""}`);
+        copyLabel.textContent = `Copy ${total} task${total > 1 ? "s" : ""}`;
       }
-      copyBtn.classList.add("visible");
+      copyBtn.hidden = false;
     } else {
       if (lastSelectedCount > 0) lastSelectedCount = 0;
       cachedTasks = [];
-      copyBtn.classList.remove("visible");
+      copyBtn.hidden = true;
     }
   }
 
@@ -533,7 +576,7 @@
   }
   const ours = (node) => {
     const el = node.nodeType === 1 ? node : node.parentElement;
-    return !!el && (el === copyBtn || el === toast || el.closest(".tms-modal-backdrop, .tms-toast, .tms-priority-button") !== null);
+    return !!el && el.closest(".tms-dock, .tms-priority-button") !== null;
   };
   // Class changes anywhere on the page (hover, focus, animations) are noise; only
   // class changes on task rows or the native selection toolbar can affect selection.
@@ -551,6 +594,7 @@
     attributes: true,
     attributeFilter: ["aria-selected", "class"], // selection is aria-selected; style churns on hover/drag
   });
+  addEventListener("resize", schedule);
   schedule();
 
   // --- Keyboard shortcut: Cmd/Ctrl + Shift + C (e.code works on every layout) ---
@@ -558,7 +602,7 @@
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyC" && copyEnabled) {
       if (nativeSelectedCount() > 0 || cachedTasks.length > 0 || scanSelectedTasks().length > 0) {
         e.preventDefault();
-        copySelection();
+        copySelection(true);
       }
     }
   });

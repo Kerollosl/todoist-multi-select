@@ -3,37 +3,52 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Todoist Task Toolkit options</title>
+  <title>Todoist Task Toolkit settings</title>
   <link rel="stylesheet" href="ui.css">
-  
 </head>
 <body class="page">
 <main>
-  <h1>Todoist Task Toolkit</h1>
-  <p class="muted" id="version"></p>
+  <header>
+    <img src="icons/icon128.png" alt="">
+    <h1>Todoist Task Toolkit</h1>
+    <span class="muted" id="version"></span>
+  </header>
 
-  <section class="card">
-    <label class="row">
-      <input type="checkbox" id="copy">
+  <section>
+    <label class="feature">
       <span><strong>Copy selected tasks</strong>
-        <span class="muted">Adds a floating Copy button and a Priority shortcut to Todoist's selection toolbar. Shortcut: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd>.</span></span>
+        <span class="muted">Turn a selection into a clean numbered list.</span></span>
+      <input type="checkbox" role="switch" data-setting="copyEnabled">
     </label>
+    <ol class="steps">
+      <li><strong>Select</strong> Pick tasks in Todoist</li>
+      <li><strong>Copy</strong> Click Copy or press <kbd data-shortcut>Ctrl+Shift+C</kbd></li>
+      <li><strong>Finish</strong> Keep the tasks or mark them complete</li>
+    </ol>
+    <p class="also">Also adds a Priority button to Todoist's selection toolbar.</p>
   </section>
 
-  <section class="card">
-    <label class="row">
-      <input type="checkbox" id="groups">
-      <span><strong>Groups + Claude (optional)</strong>
-        <span class="muted">Adds a sidebar button on Todoist boards. It creates missing Group 1, 2 and 3 sections, then copies a sorting prompt to your clipboard and opens it in a new Claude chat for you to send. Off by default.</span></span>
+  <section>
+    <label class="feature">
+      <span><strong>Sort with Claude</strong>
+        <span class="muted">Sort loose board tasks into three groups, quickest first.</span></span>
+      <input type="checkbox" role="switch" data-setting="groupsEnabled">
     </label>
-    <p class="muted">The prompt holds only the sorting instructions and your Todoist project link, and reaches claude.ai in the address of the new tab. The extension does not read your tasks for this and has no servers. Sorting needs the Todoist connector enabled in Claude.</p>
+    <ol class="steps">
+      <li><strong>Click</strong> Sort with Claude, in the sidebar of a board</li>
+      <li><strong>Groups</strong> Group 1, 2 and 3 are added if missing</li>
+      <li><strong>Send</strong> Review the prompt in Claude and press Send</li>
+    </ol>
+    <details>
+      <summary>Requirements and privacy</summary>
+      <p>Sorting needs the Todoist connector turned on in Claude.</p>
+      <p>The prompt holds only the sorting instructions and your Todoist project link. It is copied to your clipboard and reaches claude.ai in the address of the new tab. The extension does not read your tasks for this and has no servers.</p>
+    </details>
   </section>
 
-  <p id="status" role="status"></p>
-  <p>Shortcuts: change them at <code>chrome://extensions/shortcuts</code> (copy the address into a new tab).</p>
-  <p><a href="https://todo-privacy-url.invalid/" target="_blank" rel="noopener">Privacy policy</a> (TODO_PRIVACY_URL) &middot; <a href="https://todo-support-url.invalid/" target="_blank" rel="noopener">Support</a> (TODO_SUPPORT_URL)</p>
-  <p class="muted">Unofficial. Not affiliated with Todoist or Anthropic.</p>
+  <!-- TODO_PRIVACY_URL, TODO_SUPPORT_URL: add "Privacy policy" and "Support" links here once they are hosted (see docs/STORE-LISTING.md). -->
+  <footer class="muted">Unofficial. Not affiliated with Todoist or Anthropic.</footer>
 </main>
-<script src="options.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>

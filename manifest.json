@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Todoist Task Toolkit",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Copy selected Todoist tasks as a clean list, with an optional board-grouping helper. Unofficial; not affiliated with Todoist.",
   "minimum_chrome_version": "111",
   "author": "Kerollos Lowandy",

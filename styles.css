@@ -1,177 +1,196 @@
-/* A compact command surface that sits beside Todoist rather than competing with it. */
-/* The Priority button reuses the native Labels button's classes and inner wrappers. */
+/* Everything the extension adds to Todoist: the dock (Copy button and message card)
+   and the sidebar button. The Priority button reuses the native Labels button's classes. */
 
 :root {
   --tms-ink: #202020;
-  --tms-muted: #6b6b6b;
-  --tms-line: rgba(0, 0, 0, 0.14);
-  --tms-surface: #ffffff;
-  --tms-soft: #f4f4f2;
-  --tms-action: #246fe0;
-  --tms-action-hover: #1f63c7;
-  --tms-focus: rgba(36, 111, 224, 0.42);
+  --tms-muted: #666;
+  --tms-line: rgba(0, 0, 0, 0.12);
+  --tms-surface: #fff;
+  --tms-soft: #f2f1ef;
+  --tms-soft-hover: #e7e5e2;
+  --tms-accent: #c43a2e;
+  --tms-accent-hover: #a93025;
+  --tms-tint: #fbeae8;
+  --tms-tint-ink: #b03226;
+  --tms-focus: #246fe0;
+  --tms-shadow: 0 6px 24px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
-.tms-copy-fab {
+/* Follows Todoist's own background (set by content.js), not only the OS. */
+html[data-tms-theme="dark"] {
+  --tms-ink: #f4f4f4;
+  --tms-muted: #b4b4b4;
+  --tms-line: rgba(255, 255, 255, 0.16);
+  --tms-surface: #2a2a2a;
+  --tms-soft: #3a3a3a;
+  --tms-soft-hover: #474747;
+  --tms-tint: #4a2824;
+  --tms-tint-ink: #ffb3a9;
+  --tms-focus: #7ab0ff;
+  --tms-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.tms-dock {
   position: fixed;
-  right: 24px;
-  bottom: 84px;
+  left: var(--tms-left, 50%);
+  bottom: max(84px, var(--tms-bottom, 84px));
   z-index: 99999;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  padding: 8px 10px 8px 14px;
-  border: 1px solid var(--tms-line);
-  border-radius: 8px;
-  background: var(--tms-surface);
-  color: var(--tms-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: none;
-  transition: opacity 0.14s ease, transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
-  user-select: none;
-  opacity: 0;
-  transform: translateY(8px);
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
   pointer-events: none;
 }
 
-.tms-copy-fab.visible {
-  opacity: 1;
-  transform: translateY(0);
+.tms-dock,
+.tms-dock button,
+.tms-dock kbd {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: normal;
+}
+
+.tms-dock > * {
+  box-sizing: border-box;
   pointer-events: auto;
+  animation: tms-in 0.16s ease-out;
 }
 
-.tms-copy-fab:hover {
-  border-color: rgba(36, 111, 224, 0.48);
-  background: #f7faff;
+.tms-dock [hidden] { display: none !important; }
+
+@keyframes tms-in {
+  from { opacity: 0; transform: translateY(8px); }
 }
 
-.tms-copy-fab:active {
-  transform: translateY(1px);
-  background: #eef5ff;
+.tms-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.tms-copy-fab:focus-visible,
-.tms-btn:focus-visible {
+/* Copy button */
+.tms-dock .tms-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--tms-accent);
+  color: #fff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: var(--tms-shadow);
+}
+
+.tms-dock .tms-copy:hover { background: var(--tms-accent-hover); }
+.tms-dock .tms-copy.busy { cursor: progress; }
+.tms-dock .tms-copy.busy .tms-icon { animation: tms-pulse 0.9s ease-in-out infinite alternate; }
+
+@keyframes tms-pulse {
+  to { opacity: 0.35; }
+}
+
+.tms-dock .tms-keys {
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.tms-dock button:focus-visible,
+.tms-group-btn:focus-visible {
   outline: 3px solid var(--tms-focus);
   outline-offset: 2px;
 }
 
-.tms-copy-fab::after {
-  content: "Copy";
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  margin-left: 2px;
-  border-radius: 5px;
-  background: var(--tms-action);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.tms-toast {
-  position: fixed;
-  right: 24px;
-  bottom: 140px;
-  z-index: 100000;
-  max-width: min(320px, calc(100vw - 48px));
-  padding: 10px 12px;
-  border: 1px solid var(--tms-line);
-  border-radius: 7px;
-  background: var(--tms-surface);
-  color: var(--tms-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: none;
-  opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
-  pointer-events: none;
-}
-
-.tms-toast.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.tms-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100001;
+/* Message card */
+.tms-card {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(22, 22, 22, 0.28);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-
-.tms-modal {
-  min-width: 300px;
-  max-width: 380px;
-  padding: 18px 18px 14px;
+  gap: 12px;
+  max-width: min(520px, 100%);
+  padding: 10px 14px 10px 10px;
   border: 1px solid var(--tms-line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--tms-surface);
-  box-shadow: none;
-}
-
-.tms-modal-title {
-  margin-bottom: 6px;
   color: var(--tms-ink);
-  font-size: 16px;
-  font-weight: 700;
+  box-shadow: var(--tms-shadow);
 }
 
-.tms-modal-body {
-  margin-bottom: 18px;
-  color: var(--tms-muted);
-  font-size: 14px;
-}
-
-.tms-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.tms-btn {
-  min-height: 34px;
-  padding: 7px 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.tms-btn-ghost {
+.tms-card-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   background: var(--tms-soft);
   color: var(--tms-ink);
 }
 
-.tms-btn-ghost:hover { background: #e9e9e6; }
-.tms-btn-ghost { border-color: var(--tms-line); }
-
-.tms-btn-primary {
-  background: var(--tms-action);
-  color: #fff;
+.tms-card[data-kind="done"] .tms-card-icon {
+  background: var(--tms-tint);
+  color: var(--tms-tint-ink);
 }
 
-.tms-btn-primary:hover { background: var(--tms-action-hover); }
+.tms-card-text { flex: 1; min-width: 0; }
+.tms-card-text strong { display: block; font-weight: 600; }
+.tms-card-text span { display: block; color: var(--tms-muted); font-size: 13px; }
 
+.tms-card-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+.tms-card-actions:empty { display: none; }
+
+.tms-dock .tms-btn {
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tms-soft);
+  color: var(--tms-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tms-dock .tms-btn:hover { background: var(--tms-soft-hover); }
+.tms-dock .tms-btn-primary { background: var(--tms-accent); color: #fff; }
+.tms-dock .tms-btn-primary:hover { background: var(--tms-accent-hover); }
+
+/* Sidebar button */
 .tms-group-nav-item { list-style: none; margin: 4px 0; }
 .tms-group-nav-item[hidden] { display: none; }
+
 .tms-group-btn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
   min-height: 34px;
@@ -181,24 +200,32 @@
   background: transparent;
   color: inherit;
   text-align: left;
-  font: 400 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 400 14px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   cursor: pointer;
 }
-.tms-group-btn::before { content: "▦"; width: 20px; text-align: center; font-size: 18px; opacity: .65; }
-.tms-group-btn:hover { background: rgba(128, 128, 128, .12); }
-.tms-group-btn:disabled { opacity: .6; cursor: wait; }
-.tms-group-btn:focus-visible { outline: 3px solid var(--tms-focus); outline-offset: 2px; }
 
+.tms-group-btn .tms-icon { stroke-width: 1.4; opacity: 0.75; }
+.tms-group-btn:hover { background: rgba(128, 128, 128, 0.12); }
+.tms-group-btn:disabled { opacity: 0.6; cursor: wait; }
+
+/* Narrow windows and phones: center on the screen, full-width choices, bigger targets. */
 @media (max-width: 760px) {
-  .tms-copy-fab { right: 12px; max-width: calc(100vw - 24px); }
-  .tms-toast { right: 12px; max-width: calc(100vw - 24px); }
+  .tms-dock { left: 50%; }
 }
 
-/* Dark theme follows Todoist's own background (set by content.js), not only the OS. */
-html[data-tms-theme="dark"] .tms-modal { background: #262626; border-color: rgba(255, 255, 255, 0.14); }
-html[data-tms-theme="dark"] .tms-modal-title { color: #fff; }
-html[data-tms-theme="dark"] .tms-modal-body { color: #bbb; }
-html[data-tms-theme="dark"] .tms-btn-ghost { background: #373737; color: #eee; }
-html[data-tms-theme="dark"] .tms-btn-ghost:hover { background: #3d3d3d; }
-html[data-tms-theme="dark"] .tms-copy-fab, html[data-tms-theme="dark"] .tms-toast { background: #262626; color: #f4f4f4; border-color: rgba(255, 255, 255, 0.16); }
-html[data-tms-theme="dark"] .tms-copy-fab:hover { background: #2c3139; border-color: rgba(96, 165, 250, 0.62); }
+@media (max-width: 520px) {
+  .tms-card { flex-wrap: wrap; padding: 12px; }
+  .tms-card:has(.tms-btn) { width: calc(100vw - 24px); }
+  .tms-card-actions { flex: 1 0 100%; margin: 0; }
+  .tms-dock .tms-btn { flex: 1; min-height: 44px; }
+  .tms-group-btn { min-height: 44px; }
+}
+
+/* A shortcut hint means nothing on a touch screen. */
+@media (hover: none) {
+  .tms-dock .tms-keys { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tms-dock > *, .tms-dock .tms-copy.busy .tms-icon { animation: none; }
+}
