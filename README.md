@@ -1,23 +1,71 @@
 # Todoist Task Toolkit
 
-Chrome extension for copying selected Todoist tasks, plus an optional (off by default) helper that prepares board sections and hands a sorting prompt to Claude. No build step or API key is required. Unofficial; not affiliated with Todoist or Anthropic.
+Chrome extension that adds two things to Todoist in your browser. No build step or API key. Unofficial; not affiliated with Todoist or Anthropic.
+
+| Feature | Default | What it does |
+|---|---|---|
+| Copy selected tasks | On | Copies a selection as a clean numbered list, then offers to mark the tasks complete |
+| Sort with Claude | Off | Prepares three board sections and opens a sorting prompt in Claude |
+
+Turn either one on or off in the toolbar popup. Changes apply right away. **Settings and help** in the popup shows the steps for each feature and the version.
 
 ## Install or update
 
-Load this folder as an unpacked extension in `chrome://extensions`. After updating, click **Reload** on **Todoist Task Toolkit**, then refresh your Todoist tabs. The version is shown under **Settings and help** in the toolbar popup. Run `./package.sh` to build the store zip.
-
-## Sort with Claude
-
-Off by default. Turn it on in the toolbar popup. In an Inbox or project **board view**, click **Sort with Claude** in the sidebar below the main navigation links. Open the sidebar if it is collapsed.
-
-The extension creates missing **Group 1**, **Group 2**, and **Group 3** sections, verifies them, copies the sorting prompt to your clipboard, and opens a new claude.ai chat with the prompt filled in. Review it and press **Send**. If the chat opens empty, paste the prompt. Enable the Todoist connector in Claude so it can make the changes.
-
-The prompt asks Claude to move active No Section tasks into the three groups and order each from quickest to hardest while respecting prerequisites. The exact text is in `buildPrompt()` in `background.js`.
-
-Existing groups and tasks are reused. Missing groups are inserted after the preceding group; Group 1 goes after No Section. Existing sections are not reordered. Duplicate group prefixes stop the action for review. Virtualized board columns are scanned before creation and each creation is verified. If creation times out, inspect Todoist before retrying.
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and pick this folder. Needs Chrome 111 or later.
+3. After updating, click **Reload** on **Todoist Task Toolkit**, then refresh your Todoist tabs.
 
 ## Copy selected tasks
 
-Select Todoist tasks, then click **Copy N tasks** or press **Cmd/Ctrl + Shift + C**. The button sits centered above the native selection toolbar, including in narrow windows. After copying, a small card offers **Keep** or **Mark complete**. It does not block the page, and ignoring it keeps the tasks.
+1. Select tasks in Todoist.
+2. Click **Copy N tasks**, centered above Todoist's selection toolbar, or press **Cmd/Ctrl + Shift + C**.
+3. Choose **Keep** or **Mark complete** on the small card. It does not block the page. Ignoring it, or pressing Esc after using the shortcut, keeps the tasks.
 
-The selection toolbar gains a **Priority** button next to **Labels**, which opens Todoist's native bulk priority picker. Other actions remain in **More actions**.
+The list has each task's title and description, with links kept as Markdown:
+
+```text
+1. Call the dentist
+    - Ask about [the new form](https://example.com)
+
+2. Buy milk
+```
+
+- Todoist only draws the tasks near the screen, so for a large selection the extension scrolls through the board to read the rest. The button shows its progress.
+- If some tasks cannot be read, the card says how many were copied.
+- A **Priority** button is added next to **Labels** in the selection toolbar. It opens Todoist's own **More actions** menu, where priority is set.
+
+## Sort with Claude
+
+Turn on the Todoist connector in Claude first, so it can make the changes.
+
+1. Open the Inbox or a project in **board view**.
+2. Click **Sort with Claude** in the sidebar, below the main navigation links.
+3. The extension adds any missing **Group 1**, **Group 2** and **Group 3** sections, copies the prompt and opens it in a new claude.ai chat.
+4. Review the prompt and press **Send**. If the chat opens empty, paste the prompt.
+
+The prompt asks Claude to move active No Section tasks into the three groups and order each from quickest to hardest, with prerequisites first. The exact text is in `buildPrompt()` in `background.js`.
+
+- Existing groups are reused, and existing sections are not reordered. Group 1 goes after No Section, and each other group after the one before it.
+- If two sections share a group name, nothing is created until you rename one.
+- If creating a section times out, check your board before trying again.
+
+## Privacy
+
+There are no servers, tracking or accounts. Copied tasks go only to your clipboard. The sorting prompt holds fixed instructions and your Todoist project link, not your tasks, and reaches claude.ai in the address of the new tab. The two on/off settings are kept in Chrome sync storage.
+
+## Development
+
+| Path | Purpose |
+|---|---|
+| `content.js`, `styles.css` | Copy button, message card and Priority button |
+| `groups.js` | Sort with Claude button and section creation |
+| `background.js` | Sorting prompt and the Claude tab |
+| `selectors.js` | Every Todoist page selector. Start here if Todoist changes its page and something stops working |
+| `popup.html`, `options.html`, `ui.js`, `ui.css` | Popup and settings page |
+| `docs/STORE-LISTING.md` | Draft Chrome Web Store text |
+
+```sh
+npm ci
+npm run typecheck
+./package.sh   # builds the store zip in dist/
+```
